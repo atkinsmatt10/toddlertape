@@ -1,6 +1,7 @@
 "use client"
 
-import { motion, useInView, useReducedMotion } from "framer-motion"
+import { motion, useInView } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useRef } from "react"
 
 const youtubeVideoId = "HR1WgevBc6Q"

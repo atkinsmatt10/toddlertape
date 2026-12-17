@@ -2,6 +2,15 @@
 
 import { getStripe } from '@/lib/stripe'
 import { PRODUCTS } from '@/lib/products'
+import { z } from 'zod'
+
+const cart = z.array(z.object({
+  productId: z.string().max(64).refine(id => PRODUCTS.some(product => product.id === id)),
+  quantity: z.number().int().min(1).max(99),
+}).strict()).min(1).max(PRODUCTS.length).refine(items =>
+  new Set(items.map(item => item.productId)).size === items.length
+)
+
 
 type CheckoutItem = {
   productId: string
@@ -53,26 +62,6 @@ function buildLineItem(item: CheckoutItem): CheckoutLineItem {
   }
 }
 
-function getCheckoutErrorMessage(error: unknown) {
-  if (!(error instanceof Error)) {
-    return 'Unable to create Stripe Checkout Session.'
-  }
-
-  if (error.message === 'Missing STRIPE_SECRET_KEY') {
-    return 'Stripe checkout is not configured. Add STRIPE_SECRET_KEY to .env.local, then restart the dev server.'
-  }
-
-  if (
-    error.message === 'Checkout requires at least one product' ||
-    error.message.startsWith('Product with id') ||
-    error.message.startsWith('Invalid quantity')
-  ) {
-    return error.message
-  }
-
-  return 'Checkout is temporarily unavailable. Please try again.'
-}
-
 export async function startCheckoutSession(productId: string): Promise<CheckoutSessionResult> {
   return startMultiProductCheckoutSession([{ productId, quantity: 1 }])
 }
@@ -80,14 +69,13 @@ export async function startCheckoutSession(productId: string): Promise<CheckoutS
 export async function startMultiProductCheckoutSession(
   items: CheckoutItem[],
 ): Promise<CheckoutSessionResult> {
-  if (!items.length) {
-    return {
-      error: getCheckoutErrorMessage(new Error('Checkout requires at least one product')),
-    }
+  const parsed = cart.safeParse(items)
+  if (!parsed.success) {
+    return { error: 'Please check the products and quantities in your order.' }
   }
 
   try {
-    const lineItems = items.map(buildLineItem)
+    const lineItems = parsed.data.map(buildLineItem)
     const stripe = getStripe()
 
     const session = await stripe.checkout.sessions.create({
@@ -99,7 +87,7 @@ export async function startMultiProductCheckoutSession(
         allowed_countries: ['US'],
       },
       metadata: {
-        product_ids: items.map((item) => item.productId).join(','),
+        product_ids: parsed.data.map((item) => item.productId).join(','),
       },
     })
 
@@ -107,8 +95,8 @@ export async function startMultiProductCheckoutSession(
       throw new Error('Failed to create checkout session - no client secret returned')
     }
     return { clientSecret: session.client_secret }
-  } catch (error) {
-    console.error('[checkout] Stripe Checkout Session creation failed', error)
-    return { error: getCheckoutErrorMessage(error) }
+  } catch {
+    console.error('[checkout] Unable to initialize a payment session')
+    return { error: 'Checkout is temporarily unavailable. Please try again.' }
   }
 }

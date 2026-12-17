@@ -9,11 +9,12 @@ import { loadStripe } from '@stripe/stripe-js'
 import { motion, AnimatePresence } from 'framer-motion'
 import { AlertCircle, CheckCircle2, ShoppingBag, X } from 'lucide-react'
 
+import { useReducedMotion } from '@/hooks/use-reduced-motion'
 import { startCheckoutSession } from '@/app/actions/stripe'
 import { getProductById, formatPrice } from '@/lib/products'
 
 const STRIPE_PUBLISHABLE_KEY_ERROR =
-  'Stripe checkout is not configured. Add NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to .env.local, then restart the dev server.'
+  'Checkout is temporarily unavailable. Please try again later.'
 
 const getStripePromise = () => {
   const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -36,6 +37,7 @@ interface CheckoutModalProps {
 }
 
 export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps) {
+  const reduced = useReducedMotion()
   const product = getProductById(productId)
   const [stripePromise] = useState(() => getStripePromise())
   const [checkoutError, setCheckoutError] = useState<string | null>(null)
@@ -49,19 +51,14 @@ export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps
       const result = await startCheckoutSession(productId)
 
       if ('error' in result) {
-        setCheckoutError(result.error)
         throw new Error(result.error)
       }
 
       return result.clientSecret
-    } catch (error) {
-      console.error('[checkout] Failed to create Stripe Checkout Session', error)
-      setCheckoutError(
-        error instanceof Error && error.message
-          ? error.message
-          : 'Checkout is temporarily unavailable. Please try again.',
-      )
-      throw error
+    } catch {
+      const message = 'Checkout could not open. Reload the page and try again.'
+      setCheckoutError(message)
+      throw new Error(message)
     }
   }, [productId])
 
@@ -76,7 +73,10 @@ export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps
       {isOpen && (
         <motion.div
           key="checkout-overlay"
-          initial={{ opacity: 0 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Checkout"
+          initial={reduced ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-[100] flex items-center justify-center p-4"
@@ -84,7 +84,7 @@ export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps
         >
           {/* Backdrop */}
           <motion.div
-            initial={{ opacity: 0 }}
+            initial={reduced ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="absolute inset-0 bg-[#1a1a1a]/70 backdrop-blur-sm"
@@ -92,7 +92,7 @@ export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps
           
           {/* Modal */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            initial={reduced ? false : { opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
@@ -143,7 +143,14 @@ export function CheckoutModal({ productId, isOpen, onClose }: CheckoutModalProps
                   className="flex items-start gap-3 rounded-2xl border border-[#E8735A]/30 bg-[#E8735A]/10 p-4 text-sm leading-relaxed text-[#1A1A1A]"
                 >
                   <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#E8735A]" />
-                  <p>{configurationError || checkoutError}</p>
+                  <div>
+                    <p>{configurationError || checkoutError}</p>
+                    {checkoutError && (
+                      <button type="button" className="mt-3 font-bold underline" onClick={() => window.location.reload()}>
+                        Reload page
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <EmbeddedCheckoutProvider

@@ -1,6 +1,7 @@
 "use client"
 
-import { motion, useInView, AnimatePresence, useReducedMotion } from "framer-motion"
+import { motion, useInView, AnimatePresence } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, ShoppingBag } from "lucide-react"
 import { PRODUCTS, formatPrice, type Product } from "@/lib/products"

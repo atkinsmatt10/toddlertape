@@ -1,6 +1,7 @@
 "use client"
 
-import { motion, useScroll, useTransform, useSpring, useReducedMotion } from "framer-motion"
+import { motion, useScroll, useTransform, useSpring } from "framer-motion"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import type { Variants } from "framer-motion"
 import { useRef } from "react"
 import { useLenis } from "lenis/react"
